@@ -326,9 +326,9 @@ async function ap(action,data){
   var r=await fetch(AU,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({action:action,data:data||{}}),redirect:"follow"});
   var j=await r.json();if(!j.ok)throw new Error(j.error||"서버 오류");return j.data;
 }
-async function rd(){
+async function rd(){console.log("데이터 로딩 시작... API:"+AU);
   var d=await ag("init");
-  USERS=d.users||[];ATT=d.attendance||[];LEAVES=d.leaves||[];CORRS=d.corrections||[];LOCS=d.locations||[];
+  USERS=d.users||[];ATT=d.attendance||[];LEAVES=d.leaves||[];CORRS=d.corrections||[];LOCS=d.locations||[];console.log("로딩완료: ATT="+ATT.length+"건, USERS="+USERS.length+"명");
 }
 
 async function testConnection(){
@@ -519,7 +519,7 @@ function updateClock(){
   var now=new Date(),t=td(),o=isO(t);
   document.getElementById("clock-date").innerHTML=now.toLocaleDateString("ko-KR",{weekday:"long",year:"numeric",month:"long",day:"numeric"})+(o?' <span style="margin-left:8px;background:#dc2626;color:#fff;padding:2px 8px;border-radius:10px;font-size:10px">휴일/OT</span>':"");
   document.getElementById("clock-time").textContent=now.toTimeString().slice(0,8);
-  document.getElementById("work-hours").textContent="정규근무: "+(CU.workStart||DS)+" ~ "+(CU.workEnd||DE);
+  var ws=CU.workStart||DS; var we=CU.workEnd||DE; if(ws.indexOf("1899")>=0||ws.length>5){ws=DS;} if(we.indexOf("1899")>=0||we.length>5){we=DE;} document.getElementById("work-hours").textContent="정규근무: "+ws+" ~ "+we;
   updateHomeStatus();
 }
 
