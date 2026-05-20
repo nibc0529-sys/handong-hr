@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>HANDONG ENC - 근태 관리</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0a1628}
+body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#e2e8f0}
+button{font-family:inherit;cursor:pointer}
+input,select,textarea{font-family:inherit;outline:none}
+input[type=date]::-webkit-calendar-picker-indicator,
+input[type=month]::-webkit-calendar-picker-indicator,
+input[type=time]::-webkit-calendar-picker-indicator{filter:invert(1)}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:#2d4a6e;border-radius:4px}
+.screen{display:none;min-height:100vh}.screen.active{display:block}
+.inp{width:100%;padding:10px 12px;border-radius:8px;border:1px solid #2d4a6e;background:#0f1f35;color:#e2e8f0;font-size:13px}
+.inp:focus{border-color:#3b82f6}
+.btn{padding:10px 18px;border-radius:8px;border:none;color:#fff;font-weight:600;font-size:13px;cursor:pointer}
+.btn:hover{opacity:.85}.btn:disabled{opacity:.5;cursor:default}
+.card{background:#1e2d45;border-radius:12px;padding:16px;border:1px solid #2d4a6e;margin-bottom:10px}
+.lbl{display:block;color:#94a3b8;font-size:12px;margin-bottom:4px;font-weight:500}
+.tab-content{display:none}.tab-content.active{display:block}
+#toast{position:fixed;top:16px;right:16px;z-index:9999;padding:12px 20px;border-radius:10px;color:#fff;font-size:13px;font-weight:600;display:none;max-width:300px;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+#loading-bar{position:fixed;top:0;left:0;right:0;height:3px;background:#1d4ed8;z-index:9998;display:none}
+#ot-modal{position:fixed;inset:0;z-index:8000;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.85)}
+#ot-modal.show{display:flex}
+#camera-modal{position:fixed;inset:0;z-index:9000;display:none;flex-direction:column;background:#000}
+#camera-modal.show{display:flex}
+#cam-video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#cam-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:40px 20px}
+.cam-guide{width:240px;height:240px;border:3px solid rgba(255,255,255,.8);border-radius:50%;box-shadow:0 0 0 9999px rgba(0,0,0,.5)}
+#cam-canvas{display:none}
+</style>
+</head>
+<body>
+<div id="loading-bar"></div>
+<div id="toast"></div>
+
+<!-- OT 모달 -->
+<div id="ot-modal">
+  <div style="background:#1e2d45;border-radius:18px;padding:32px;max-width:340px;width:90%;text-align:center;border:1px solid #2d4a6e">
+    <div style="font-size:42px;margin-bottom:14px">📅</div>
+    <h3 style="color:#e2e8f0;margin-bottom:10px;font-size:17px">대체근무 확인</h3>
+    <p style="color:#94a3b8;font-size:14px;margin-bottom:24px;line-height:1.7">오늘은 일요일 또는 공휴일입니다.<br><strong style="color:#e2e8f0">대체 근무(OT)</strong>로 기록하시겠습니까?</p>
+    <div style="display:flex;gap:12px;justify-content:center">
+      <button class="btn" style="background:#1d4ed8" onclick="otAnswer(true)">예, OT 근무</button>
+      <button class="btn" style="background:#374151" onclick="otAnswer(false)">아니오</button>
+    </div>
+  </div>
+</div>
+
+<!-- 카메라 모달 (셀카용) -->
+<div id="camera-modal">
+  <video id="cam-video" autoplay playsinline muted></video>
+  <canvas id="cam-canvas"></canvas>
+  <div id="cam-overlay">
+    <div style="text-align:center">
+      <div id="cam-title" style="color:#fff;font-size:18px;font-weight:700;margin-bottom:8px">얼굴 인증</div>
+      <div id="cam-subtitle" style="color:rgba(255,255,255,.7);font-size:13px">원 안에 얼굴을 맞춰주세요</div>
+    </div>
+    <div class="cam-guide"></div>
+    <div style="width:100%">
+      <div id="cam-loc-status" style="text-align:center;color:rgba(255,255,255,.7);font-size:12px;margin-bottom:16px;padding:8px;background:rgba(0,0,0,.4);border-radius:8px"></div>
+      <!-- 사진 미리보기 -->
+      <div id="cam-preview-box" style="display:none;margin-bottom:16px;text-align:center">
+        <img id="cam-preview-img" style="width:120px;height:120px;border-radius:50%;object-fit:cover;border:3px solid #3b82f6">
+        <div style="color:#34d399;font-size:12px;margin-top:8px">✓ 사진 촬영 완료</div>
+      </div>
+      <div style="display:flex;gap:12px">
+        <button class="btn" style="background:rgba(55,65,81,.8);flex:1;padding:14px" onclick="cancelCamera()">취소</button>
+        <button id="cam-shoot-btn" class="btn" style="background:#1d4ed8;flex:2;padding:14px;font-size:15px" onclick="shootPhoto()">📷 촬영</button>
+        <button id="cam-confirm-btn" class="btn" style="background:#059669;flex:2;padding:14px;display:none" onclick="confirmCamera()">✓ 확인</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 설정 화면 -->
+<div id="screen-setup" class="screen active">
+  <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px">
+    <div style="width:100%;max-width:500px">
+      <div style="text-align:center;margin-bottom:32px">
+        <div style="width:72px;height:72px;background:linear-gradient(135deg,#1d4ed8,#1e40af);border-radius:18px;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:32px">🏗️</div>
+        <div style="color:#fff;font-size:24px;font-weight:700">HANDONG</div>
+        <div style="color:#60a5fa;font-size:11px;letter-spacing:4px">ENGINEERING & CONSTRUCTION</div>
+        <div style="color:#475569;font-size:12px;margin-top:6px">근태 관리 시스템 v7.0</div>
+      </div>
+      <div class="card" style="padding:28px">
+        <h2 style="font-size:16px;font-weight:700;margin-bottom:6px">🔗 Google 시트 연동</h2>
+        <p style="color:#64748b;font-size:12px;margin-bottom:18px;line-height:1.7">Apps Script 배포 후 생성된 웹 앱 URL을 입력하세요.</p>
+        <label class="lbl">Apps Script 웹 앱 URL</label>
+        <input id="api-url-input" class="inp" style="margin-bottom:12px" placeholder="https://script.google.com/macros/s/.../exec">
+        <div id="test-result" style="display:none;padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:13px"></div>
+        <div style="display:flex;gap:10px">
+          <button class="btn" style="background:#374151;flex:1" onclick="testConnection()">연결 테스트</button>
+          <button class="btn" style="background:#1d4ed8;flex:2" onclick="saveSetup()">저장 후 시작 →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 로그인 화면 -->
+<div id="screen-login" class="screen">
+  <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px">
+    <div style="width:100%;max-width:400px">
+      <div style="text-align:center;margin-bottom:32px">
+        <div style="width:68px;height:68px;background:linear-gradient(135deg,#1d4ed8,#1e40af);border-radius:16px;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:30px">🏗️</div>
+        <div style="color:#fff;font-size:22px;font-weight:700">HANDONG</div>
+        <div style="color:#60a5fa;font-size:11px;letter-spacing:3px">ENGINEERING & CONSTRUCTION</div>
+        <div style="color:#475569;font-size:12px;margin-top:6px">근태 관리 시스템</div>
+      </div>
+      <div class="card" style="padding:28px">
+        <div style="margin-bottom:14px"><label class="lbl">아이디</label><input id="login-id" class="inp" placeholder="아이디 입력"></div>
+        <div style="margin-bottom:22px"><label class="lbl">비밀번호</label><input id="login-pw" class="inp" type="password" placeholder="비밀번호 입력" onkeydown="if(event.key==='Enter')doLogin()"></div>
+        <button class="btn" style="background:#1d4ed8;width:100%;padding:14px" onclick="doLogin()">로그인</button>
+        <div style="text-align:center;margin-top:14px">
+          <button class="btn" style="background:none;color:#60a5fa;padding:6px;font-size:13px" onclick="showScreen('register')">계정이 없으신가요? 회원가입</button>
+        </div>
+        <div style="border-top:1px solid #1e3a5f;margin-top:14px;padding-top:12px;text-align:center">
+          <button class="btn" style="background:none;color:#475569;font-size:11px;padding:4px" onclick="showScreen('setup')">⚙️ Google 시트 연동 재설정</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 회원가입 화면 -->
+<div id="screen-register" class="screen">
+  <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px">
+    <div style="width:100%;max-width:440px">
+      <div style="text-align:center;margin-bottom:24px"><div style="color:#fff;font-size:18px;font-weight:700">HANDONG ENC · 회원가입</div></div>
+      <div class="card" style="padding:28px">
+        <div style="margin-bottom:12px"><label class="lbl">아이디 *</label><input id="reg-id" class="inp" placeholder="사용할 아이디"></div>
+        <div style="margin-bottom:12px"><label class="lbl">비밀번호 *</label><input id="reg-pw" class="inp" type="password"></div>
+        <div style="margin-bottom:12px"><label class="lbl">비밀번호 확인 *</label><input id="reg-pw2" class="inp" type="password"></div>
+        <div style="margin-bottom:12px"><label class="lbl">이름 *</label><input id="reg-name" class="inp" placeholder="실명 입력"></div>
+        <div style="margin-bottom:16px"><label class="lbl">직책 *</label><input id="reg-role" class="inp" placeholder="예: 팀장, 대리, 사원"></div>
+
+        <!-- 셀카 등록 -->
+        <div style="margin-bottom:20px">
+          <label class="lbl">프로필 사진 (Face ID) *</label>
+          <div id="reg-photo-empty" style="background:#0f1f35;border:2px dashed #2d4a6e;border-radius:12px;padding:24px;text-align:center">
+            <div style="font-size:40px;margin-bottom:8px">📷</div>
+            <div style="color:#94a3b8;font-size:13px;margin-bottom:12px">셀카를 촬영하여 얼굴을 등록하세요</div>
+            <button class="btn" style="background:#1d4ed8" onclick="openCamera('register')">카메라 열기</button>
+          </div>
+          <div id="reg-photo-done" style="display:none;background:#0f1f35;border:2px solid #059669;border-radius:12px;padding:16px;text-align:center">
+            <img id="reg-photo-preview" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:3px solid #059669;margin-bottom:8px">
+            <div style="color:#34d399;font-size:13px;font-weight:600">✓ 사진 등록 완료</div>
+            <button class="btn" style="background:#374151;margin-top:8px;font-size:12px;padding:6px 14px" onclick="openCamera('register')">다시 찍기</button>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:10px">
+          <button class="btn" style="background:#374151;flex:1" onclick="showScreen('login')">← 뒤로</button>
+          <button class="btn" style="background:#1d4ed8;flex:2" onclick="doRegister()">계정 생성</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 메인 화면 -->
+<div id="screen-main" class="screen">
+  <div style="background:#0a1628;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #1e3a5f;position:sticky;top:0;z-index:100">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="width:34px;height:34px;background:linear-gradient(135deg,#1d4ed8,#1e40af);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:16px">🏗️</div>
+      <div><div style="color:#fff;font-size:13px;font-weight:700">HANDONG ENC</div><div style="color:#60a5fa;font-size:9px;letter-spacing:2px">근태 관리 시스템</div></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="display:flex;align-items:center;gap:8px">
+        <div id="header-photo" style="width:32px;height:32px;border-radius:50%;background:#1d4ed8;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;overflow:hidden"></div>
+        <div style="text-align:right"><div id="header-name" style="color:#e2e8f0;font-size:13px;font-weight:600"></div><div id="header-role" style="color:#94a3b8;font-size:10px"></div></div>
+      </div>
+      <button class="btn" style="background:transparent;border:1px solid #2d4a6e;color:#94a3b8;padding:5px 12px;font-size:11px" onclick="doLogout()">로그아웃</button>
+    </div>
+  </div>
+
+  <div style="padding:16px 16px 76px;max-width:640px;margin:0 auto">
+    <!-- 홈 -->
+    <div id="tab-home" class="tab-content active">
+      <div style="background:#0f1f35;border-radius:16px;padding:22px;margin-bottom:14px;border:1px solid #1e3a5f;overflow:hidden;position:relative">
+        <div style="position:absolute;top:-20px;right:-20px;width:100px;height:100px;background:#1d4ed8;border-radius:50%;opacity:.08"></div>
+        <div id="clock-date" style="color:#60a5fa;font-size:12px;margin-bottom:4px"></div>
+        <div id="clock-time" style="color:#fff;font-size:34px;font-weight:700;letter-spacing:3px"></div>
+        <div id="work-hours" style="color:#60a5fa;font-size:11px;margin-top:6px"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
+        <button id="btn-clock-in" class="btn" style="background:#1d4ed8;padding:20px 12px;border-radius:14px;text-align:center;border:2px solid #1d4ed8" onclick="startClockIn()">
+          <div style="font-size:28px;margin-bottom:6px">🟢</div>
+          <div style="font-size:14px;font-weight:700">출근</div>
+          <div id="clock-in-label" style="font-size:11px;color:#93c5fd;margin-top:3px">탭하여 출근</div>
+        </button>
+        <button id="btn-clock-out" class="btn" style="background:#0f1f35;padding:20px 12px;border-radius:14px;text-align:center;border:2px solid #1e3a5f" onclick="startClockOut()">
+          <div style="font-size:28px;margin-bottom:6px">🔴</div>
+          <div style="font-size:14px;font-weight:700">퇴근</div>
+          <div id="clock-out-label" style="font-size:11px;color:#99f6e4;margin-top:3px">탭하여 퇴근</div>
+        </button>
+      </div>
+      <div class="card">
+        <div style="color:#94a3b8;font-size:11px;margin-bottom:10px;font-weight:600">오늘 근태 현황</div>
+        <div style="display:flex;justify-content:space-around">
+          <div style="text-align:center"><div style="color:#60a5fa;font-size:10px;margin-bottom:3px">상태</div><div id="today-status" style="font-size:14px;font-weight:700">미출근</div></div>
+          <div style="text-align:center"><div style="color:#60a5fa;font-size:10px;margin-bottom:3px">출근</div><div id="today-in" style="font-size:14px;font-weight:700">-</div></div>
+          <div style="text-align:center"><div style="color:#60a5fa;font-size:10px;margin-bottom:3px">퇴근</div><div id="today-out" style="font-size:14px;font-weight:700">-</div></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:10px">
+        <div style="color:#94a3b8;font-size:11px;margin-bottom:4px;font-weight:600">오늘 출근 현황</div>
+        <div style="display:flex;align-items:baseline;gap:8px"><span id="today-count" style="color:#60a5fa;font-size:30px;font-weight:700">0</span><span style="color:#94a3b8;font-size:14px">명 출근</span></div>
+      </div>
+    </div>
+
+    <!-- 근태기록 -->
+    <div id="tab-attendance" class="tab-content">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+        <h2 style="font-size:16px;font-weight:700">📋 근태 기록</h2>
+        <input id="att-month" type="month" class="inp" style="width:auto;padding:6px 10px;font-size:12px" onchange="renderAttendance()">
+      </div><div id="att-list"></div>
+    </div>
+
+    <!-- 휴가 -->
+    <div id="tab-leave" class="tab-content">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <h2 style="font-size:16px;font-weight:700">📅 휴가 신청</h2>
+        <button class="btn" style="background:#1d4ed8" onclick="toggleLeaveForm()">+ 신청</button>
+      </div>
+      <div id="leave-form" style="display:none" class="card">
+        <div style="margin-bottom:12px"><label class="lbl">휴가 유형</label><select id="leave-type" class="inp"><option>연차</option><option>반차(오전)</option><option>반차(오후)</option><option>병가</option><option>경조사</option><option>공가</option></select></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+          <div><label class="lbl">시작일</label><input id="leave-start" type="date" class="inp"></div>
+          <div><label class="lbl">종료일</label><input id="leave-end" type="date" class="inp"></div>
+        </div>
+        <div style="margin-bottom:14px"><label class="lbl">사유</label><textarea id="leave-reason" class="inp" style="height:76px;resize:none" placeholder="휴가 사유를 입력하세요"></textarea></div>
+        <div style="display:flex;gap:10px"><button class="btn" style="background:#374151" onclick="toggleLeaveForm()">취소</button><button class="btn" style="background:#1d4ed8" onclick="submitLeave()">제출</button></div>
+      </div>
+      <div id="leave-list"></div>
+    </div>
+
+    <!-- 수정요청 -->
+    <div id="tab-correction" class="tab-content">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <h2 style="font-size:16px;font-weight:700">✏️ 수정 요청</h2>
+        <button class="btn" style="background:#1d4ed8" onclick="toggleCorrForm()">+ 요청</button>
+      </div>
+      <div id="corr-form" style="display:none" class="card">
+        <div style="margin-bottom:12px"><label class="lbl">날짜</label><input id="corr-date" type="date" class="inp"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+          <div><label class="lbl">수정 출근시간</label><input id="corr-in" type="time" class="inp"></div>
+          <div><label class="lbl">수정 퇴근시간</label><input id="corr-out" type="time" class="inp"></div>
+        </div>
+        <div style="margin-bottom:14px"><label class="lbl">사유</label><textarea id="corr-reason" class="inp" style="height:76px;resize:none" placeholder="수정 사유를 입력하세요"></textarea></div>
+        <div style="display:flex;gap:10px"><button class="btn" style="background:#374151" onclick="toggleCorrForm()">취소</button><button class="btn" style="background:#1d4ed8" onclick="submitCorr()">제출</button></div>
+      </div>
+      <div id="corr-list"></div>
+    </div>
+
+    <!-- 출근명단 -->
+    <div id="tab-roster" class="tab-content">
+      <h2 style="font-size:16px;font-weight:700;margin-bottom:6px">👥 오늘 출근 명단</h2>
+      <div id="roster-date" style="color:#94a3b8;font-size:12px;margin-bottom:16px"></div>
+      <div id="roster-list"></div>
+    </div>
+
+    <!-- 관리자 -->
+    <div id="tab-admin" class="tab-content">
+      <h2 style="font-size:16px;font-weight:700;margin-bottom:14px">⚙️ 관리자</h2>
+      <div style="display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap">
+        <button id="adm-btn-req" class="btn" style="background:#1d4ed8;font-size:12px;padding:8px 12px" onclick="switchAdminTab('requests')">승인요청 <span id="pending-badge"></span></button>
+        <button id="adm-btn-emp" class="btn" style="background:#1e2d45;font-size:12px;padding:8px 12px" onclick="switchAdminTab('employees')">직원관리</button>
+        <button id="adm-btn-loc" class="btn" style="background:#1e2d45;font-size:12px;padding:8px 12px" onclick="switchAdminTab('locations')">📍 근무장소</button>
+        <button id="adm-btn-all" class="btn" style="background:#1e2d45;font-size:12px;padding:8px 12px" onclick="switchAdminTab('allattend')">전체근태</button>
+      </div>
+      <div id="adm-requests"></div>
+      <div id="adm-employees" style="display:none"></div>
+      <div id="adm-locations" style="display:none"></div>
+      <div id="adm-allattend" style="display:none">
+        <input id="adm-month" type="month" class="inp" style="width:auto;padding:6px 10px;font-size:12px;margin-bottom:12px" onchange="renderAllAttend()">
+        <div id="adm-att-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 하단 네비 -->
+  <div style="position:fixed;bottom:0;left:0;right:0;background:#0a1628;border-top:1px solid #1e3a5f;display:flex;justify-content:space-around;padding:6px 0 10px;z-index:100">
+    <button class="btn" style="background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 8px" onclick="switchTab('home')"><span style="font-size:20px">🏠</span><span id="nl-home" style="font-size:10px;color:#60a5fa;font-weight:700">홈</span></button>
+    <button class="btn" style="background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 8px" onclick="switchTab('attendance')"><span style="font-size:20px">⏰</span><span id="nl-attendance" style="font-size:10px;color:#64748b">근태</span></button>
+    <button class="btn" style="background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 8px" onclick="switchTab('leave')"><span style="font-size:20px">📅</span><span id="nl-leave" style="font-size:10px;color:#64748b">휴가</span></button>
+    <button class="btn" style="background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 8px" onclick="switchTab('correction')"><span style="font-size:20px">✏️</span><span id="nl-correction" style="font-size:10px;color:#64748b">수정</span></button>
+    <button class="btn" style="background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 8px" onclick="switchTab('roster')"><span style="font-size:20px">👥</span><span id="nl-roster" style="font-size:10px;color:#64748b">출근명단</span></button>
+    <button class="btn" id="nav-admin" style="background:none;display:none;flex-direction:column;align-items:center;gap:2px;padding:3px 8px;position:relative" onclick="switchTab('admin')"><span style="font-size:20px">⚙️</span><span id="nl-admin" style="font-size:10px;color:#64748b">관리자</span><span id="nav-badge" style="position:absolute;top:0;right:4px;background:#dc2626;border-radius:50%;width:16px;height:16px;font-size:10px;color:#fff;display:none;align-items:center;justify-content:center;font-weight:700"></span></button>
+  </div>
+</div>
+
+<script>
+var PH=["2025-01-01","2025-01-27","2025-01-28","2025-01-29","2025-01-30","2025-01-31","2025-04-30","2025-05-01","2025-09-02","2025-09-03","2026-01-01","2026-02-16","2026-02-17","2026-02-18","2026-02-19","2026-02-20","2026-04-30","2026-05-01","2026-09-02"];
+var DS="07:00",DE="17:00",AK="hd_api_v7";
+var AU=localStorage.getItem(AK)||"";
+var CU=null,USERS=[],ATT=[],LEAVES=[],CORRS=[],LOCS=[];
+var OTC=null,CAT="requests",CLK=null;
+var camStream=null,camCallback=null,camMode=null,capturedPhoto=null,currentIsOT=false,currentLat=null,currentLng=null;
+
+function td(){var n=new Date();var y=n.getFullYear();var m=n.getMonth()+1;var d=n.getDate();return y+"-"+(m<10?"0":"")+m+"-"+(d<10?"0":"")+d;}
+function nt(){return new Date().toTimeString().slice(0,5);}
+function isH(d){return PH.indexOf(d)>=0;}
+function isS(d){return new Date(d).getDay()===0;}
+function isO(d){return isS(d)||isH(d);}
+function fd(d){return(d&&d!=="null"&&d!=="")?new Date(d).toLocaleDateString("ko-KR"):"-";}
+function ft(t){return(t&&t!=="null"&&t!=="undefined"&&t!=="")?t:"-";}
+function sb(s){var c={"대기":"#92400e","승인":"#065f46","반려":"#7f1d1d","출근":"#1e3a8a","퇴근완료":"#065f46","OT":"#4c1d95","정상(수정승인)":"#065f46"};return'<span style="padding:3px 10px;border-radius:8px;font-size:11px;font-weight:600;background:'+(c[s]||"#374151")+';color:#fff;white-space:nowrap">'+(s||"-")+"</span>";}
+var TT;
+function showToast(m,t){var e=document.getElementById("toast");e.textContent=m;e.style.background=t==="err"?"#dc2626":"#16a34a";e.style.display="block";clearTimeout(TT);TT=setTimeout(function(){e.style.display="none";},3500);}
+function setLd(o){document.getElementById("loading-bar").style.display=o?"block":"none";}
+function showScreen(n){document.querySelectorAll(".screen").forEach(function(s){s.classList.remove("active");});document.getElementById("screen-"+n).classList.add("active");}
+
+async function ag(action,p){
+  var q=Object.assign({action:action},p||{});
+  var qs=Object.keys(q).map(function(k){return encodeURIComponent(k)+"="+encodeURIComponent(q[k]);}).join("&");
+  var r=await fetch(AU+"?"+qs,{redirect:"follow"});var j=await r.json();
+  if(!j.ok)throw new Error(j.error||"서버 오류");return j.data;
+}
+async function ap(action,data){
+  var r=await fetch(AU,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({action:action,data:data||{}}),redirect:"follow"});
+  var j=await r.json();if(!j.ok)throw new Error(j.error||"서버 오류");return j.data;
+}
+async function rd(){
+  var d=await ag("init");
+  USERS=d.users||[];ATT=d.attendance||[];LEAVES=d.leaves||[];CORRS=d.corrections||[];LOCS=d.locations||[];
+}
+
+async function testConnection(){
+  var url=document.getElementById("api-url-input").value.trim();if(!url)return;
+  var res=document.getElementById("test-result");res.style.display="block";res.textContent="테스트 중...";res.style.background="#1e3a5f";res.style.color="#e2e8f0";res.style.border="1px solid #2d4a6e";
+  try{var old=AU;AU=url;await ag("ping");AU=old;res.textContent="✅ 연결 성공!";res.style.background="#052e16";res.style.color="#86efac";res.style.border="1px solid #16a34a";}
+  catch(e){AU=url;res.textContent="❌ 연결 실패: "+e.message;res.style.background="#450a0a";res.style.color="#fca5a5";res.style.border="1px solid #dc2626";}
+}
+function saveSetup(){var url=document.getElementById("api-url-input").value.trim();if(!url){showToast("URL을 입력하세요.","err");return;}AU=url;localStorage.setItem(AK,url);showScreen("login");}
+
+// ═══════════════════════════════════════════
+// 카메라
+// ═══════════════════════════════════════════
+async function openCamera(mode, callback) {
+  camMode=mode; camCallback=callback||null; capturedPhoto=null;
+  document.getElementById("cam-preview-box").style.display="none";
+  document.getElementById("cam-shoot-btn").style.display="block";
+  document.getElementById("cam-confirm-btn").style.display="none";
+
+  var titles = {
+    "register": "프로필 사진 촬영",
+    "clockin":  "출근 얼굴 인증",
+    "clockout": "퇴근 얼굴 인증"
+  };
+  document.getElementById("cam-title").textContent = titles[mode]||"사진 촬영";
+  document.getElementById("cam-loc-status").textContent = "";
+
+  document.getElementById("camera-modal").classList.add("show");
+
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:640,height:640},audio:false});
+    document.getElementById("cam-video").srcObject = camStream;
+  } catch(e) {
+    showToast("카메라 접근 불가: "+e.message,"err");
+    cancelCamera();
+    return;
+  }
+
+  // 출퇴근 시 위치 확인
+  if(mode==="clockin"||mode==="clockout") {
+    document.getElementById("cam-loc-status").textContent = "📡 위치 확인 중...";
+    try {
+      var pos = await getCurrentLocation();
+      currentLat=pos.lat; currentLng=pos.lng;
+      var check = checkLocation(pos.lat, pos.lng);
+      document.getElementById("cam-loc-status").textContent = check.msg;
+      document.getElementById("cam-loc-status").style.color = check.ok?"#34d399":"#f87171";
+      if(!check.ok) {
+        showToast("지정된 근무 장소가 아닙니다.","err");
+        stopCamera();
+        document.getElementById("camera-modal").classList.remove("show");
+        return;
+      }
+    } catch(e) {
+      currentLat=null; currentLng=null;
+      if(LOCS.length>0) {
+        document.getElementById("cam-loc-status").textContent="⚠️ 위치 확인 실패 (GPS 권한 필요)";
+        document.getElementById("cam-loc-status").style.color="#f87171";
+      } else {
+        document.getElementById("cam-loc-status").textContent="📍 위치 제한 없음";
+        document.getElementById("cam-loc-status").style.color="#94a3b8";
+      }
+    }
+  }
+}
+
+function shootPhoto() {
+  var video = document.getElementById("cam-video");
+  var canvas = document.getElementById("cam-canvas");
+  canvas.width=320; canvas.height=320;
+  var ctx=canvas.getContext("2d");
+  // 좌우 반전 해제하여 저장
+  ctx.translate(320,0); ctx.scale(-1,1);
+  ctx.drawImage(video,0,0,320,320);
+  capturedPhoto = canvas.toDataURL("image/jpeg",0.7);
+
+  // 미리보기 표시
+  document.getElementById("cam-preview-img").src = capturedPhoto;
+  document.getElementById("cam-preview-box").style.display="block";
+  document.getElementById("cam-shoot-btn").style.display="none";
+  document.getElementById("cam-confirm-btn").style.display="block";
+}
+
+function confirmCamera() {
+  var photo = capturedPhoto;
+  stopCamera();
+  document.getElementById("camera-modal").classList.remove("show");
+
+  if(camMode==="register") {
+    // 회원가입용 사진 저장
+    document.getElementById("reg-photo-preview").src = photo;
+    document.getElementById("reg-photo-empty").style.display="none";
+    document.getElementById("reg-photo-done").style.display="block";
+    window._regPhoto = photo;
+  } else if(camCallback) {
+    camCallback(photo);
+  }
+  camCallback=null; camMode=null;
+}
+
+function cancelCamera() {
+  stopCamera();
+  document.getElementById("camera-modal").classList.remove("show");
+  camCallback=null; camMode=null; capturedPhoto=null;
+}
+
+function stopCamera() {
+  if(camStream){camStream.getTracks().forEach(function(t){t.stop();});camStream=null;}
+  document.getElementById("cam-video").srcObject=null;
+}
+
+// ═══════════════════════════════════════════
+// 위치
+// ═══════════════════════════════════════════
+function getDistance(la1,ln1,la2,ln2){
+  var R=6371000,dL=(la2-la1)*Math.PI/180,dl=(ln2-ln1)*Math.PI/180;
+  var a=Math.sin(dL/2)*Math.sin(dL/2)+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dl/2)*Math.sin(dl/2);
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+function checkLocation(lat,lng){
+  if(LOCS.length===0)return{ok:true,msg:"📍 위치 제한 없음"};
+  for(var i=0;i<LOCS.length;i++){
+    var d=getDistance(lat,lng,parseFloat(LOCS[i].lat),parseFloat(LOCS[i].lng));
+    if(d<=parseFloat(LOCS[i].radius||100))return{ok:true,msg:"📍 "+LOCS[i].name+" ("+Math.round(d)+"m)"};
+  }
+  return{ok:false,msg:"⚠️ 등록된 근무 장소에서 벗어났습니다"};
+}
+function getCurrentLocation(){
+  return new Promise(function(res,rej){
+    if(!navigator.geolocation){rej(new Error("위치 서비스 미지원"));return;}
+    navigator.geolocation.getCurrentPosition(
+      function(p){res({lat:p.coords.latitude,lng:p.coords.longitude});},
+      function(e){rej(new Error("위치 오류: "+e.message));},
+      {enableHighAccuracy:true,timeout:10000}
+    );
+  });
+}
+
+// ═══════════════════════════════════════════
+// 로그인/회원가입
+// ═══════════════════════════════════════════
+async function doLogin(){
+  var id=document.getElementById("login-id").value.trim(),pw=document.getElementById("login-pw").value;
+  if(!id||!pw){showToast("아이디와 비밀번호를 입력하세요.","err");return;}
+  setLd(true);
+  try{CU=await ap("login",{id:id,pw:pw});await rd();initMain();showScreen("main");}
+  catch(e){showToast(e.message,"err");}setLd(false);
+}
+
+async function doRegister(){
+  var id=document.getElementById("reg-id").value.trim(),pw=document.getElementById("reg-pw").value,pw2=document.getElementById("reg-pw2").value;
+  var name=document.getElementById("reg-name").value.trim(),role=document.getElementById("reg-role").value.trim();
+  if(!id||!pw||!name||!role){showToast("필수 항목을 입력하세요.","err");return;}
+  if(pw!==pw2){showToast("비밀번호가 일치하지 않습니다.","err");return;}
+  if(!window._regPhoto){showToast("프로필 사진을 촬영해주세요.","err");return;}
+  setLd(true);
+  try{
+    await ap("register",{id:id,pw:pw,name:name,role:role,
+      faceId:"FACE_"+id.toUpperCase(), photoBase64:window._regPhoto||""});
+    showToast("회원가입 완료! 로그인하세요.");
+    window._regPhoto=null;
+    showScreen("login");
+  } catch(e){showToast(e.message,"err");}setLd(false);
+}
+
+function doLogout(){CU=null;clearInterval(CLK);showScreen("login");}
+
+function initMain(){
+  var ia=CU.isAdmin===true||CU.isAdmin==="true";
+  // 헤더 프로필 사진
+  var hp=document.getElementById("header-photo");
+  if(CU.photoUrl&&CU.photoUrl!==""){
+    hp.innerHTML='<img src="'+CU.photoUrl+'" style="width:100%;height:100%;object-fit:cover">';
+  } else {
+    hp.textContent=CU.name[0];
+  }
+  document.getElementById("header-name").textContent=CU.name;
+  document.getElementById("header-role").textContent=CU.role+(ia?" · 관리자":"");
+  document.getElementById("nav-admin").style.display=ia?"flex":"none";
+  document.getElementById("adm-month").value=td().slice(0,7);
+  document.getElementById("att-month").value=td().slice(0,7);
+  switchTab("home");startClock();
+}
+
+function startClock(){clearInterval(CLK);updateClock();CLK=setInterval(updateClock,1000);}
+function updateClock(){
+  if(!CU)return;
+  var now=new Date(),t=td(),o=isO(t);
+  document.getElementById("clock-date").innerHTML=now.toLocaleDateString("ko-KR",{weekday:"long",year:"numeric",month:"long",day:"numeric"})+(o?' <span style="margin-left:8px;background:#dc2626;color:#fff;padding:2px 8px;border-radius:10px;font-size:10px">휴일/OT</span>':"");
+  document.getElementById("clock-time").textContent=now.toTimeString().slice(0,8);
+  document.getElementById("work-hours").textContent="정규근무: "+(CU.workStart||DS)+" ~ "+(CU.workEnd||DE);
+  updateHomeStatus();
+}
+
+function switchTab(n){
+  ["home","attendance","leave","correction","roster","admin"].forEach(function(t){
+    var c=document.getElementById("tab-"+t);if(c)c.classList.remove("active");
+    var l=document.getElementById("nl-"+t);if(l){l.style.color=t===n?"#60a5fa":"#64748b";l.style.fontWeight=t===n?"700":"400";}
+  });
+  var a=document.getElementById("tab-"+n);if(a)a.classList.add("active");
+  if(n==="attendance")renderAttendance();
+  if(n==="leave")renderLeaves();
+  if(n==="correction")renderCorrections();
+  if(n==="roster")renderRoster();
+  if(n==="admin")renderAdmin();
+}
+
+function getTodayRec(){var t=td();for(var i=0;i<ATT.length;i++){if(ATT[i].userId===CU.id&&ATT[i].date===t)return ATT[i];}return{};}
+
+function updateHomeStatus(){
+  if(!CU)return;
+  var rec=getTodayRec();
+  document.getElementById("today-status").textContent=rec.status||(rec.isOT==="true"?"OT":"미출근");
+  document.getElementById("today-in").textContent=ft(rec.clockIn);
+  document.getElementById("today-out").textContent=ft(rec.clockOut);
+  var t=td(),cnt=0;for(var i=0;i<ATT.length;i++){if(ATT[i].date===t&&ATT[i].clockIn&&ATT[i].clockIn!=="")cnt++;}
+  document.getElementById("today-count").textContent=cnt;
+  var ib=document.getElementById("btn-clock-in"),ob=document.getElementById("btn-clock-out");
+  var il=document.getElementById("clock-in-label"),ol=document.getElementById("clock-out-label");
+  if(rec.clockIn&&rec.clockIn!==""){ib.style.background="#0f1f35";ib.style.borderColor="#1e3a5f";ib.disabled=true;il.textContent="완료: "+rec.clockIn;}
+  else{ib.style.background="#1d4ed8";ib.style.borderColor="#1d4ed8";ib.disabled=false;il.textContent="탭하여 출근";}
+  if(rec.clockOut&&rec.clockOut!==""){ob.style.background="#0f1f35";ob.style.borderColor="#1e3a5f";ob.disabled=true;ol.textContent="완료: "+rec.clockOut;}
+  else if(!rec.clockIn||rec.clockIn===""){ob.style.background="#0f1f35";ob.style.borderColor="#1e3a5f";ob.disabled=true;ol.textContent="탭하여 퇴근";}
+  else{ob.style.background="#0f766e";ob.style.borderColor="#0f766e";ob.disabled=false;ol.textContent="탭하여 퇴근";}
+}
+
+// OT
+function askOT(){return new Promise(function(r){OTC=r;document.getElementById("ot-modal").classList.add("show");});}
+function otAnswer(v){document.getElementById("ot-modal").classList.remove("show");if(OTC){OTC(v);OTC=null;}}
+
+// ═══════════════════════════════════════════
+// 출퇴근
+// ═══════════════════════════════════════════
+async function startClockIn(){
+  var today=td();
+  currentIsOT=false;
+  if(isO(today))currentIsOT=await askOT();
+  openCamera("clockin", async function(photo){
+    setLd(true);
+    try{
+      await ap("clockIn",{userId:CU.id,date:today,clockIn:nt(),isOT:currentIsOT,
+        lat:currentLat||"",lng:currentLng||"",photoBase64:photo||""});
+      await rd();updateHomeStatus();
+      showToast(currentIsOT?"OT 출근 기록 완료!":"출근 기록 완료!");
+    }catch(e){showToast(e.message,"err");}
+    setLd(false);
+  });
+}
+
+async function startClockOut(){
+  openCamera("clockout", async function(photo){
+    setLd(true);
+    try{
+      await ap("clockOut",{userId:CU.id,date:td(),clockOut:nt(),photoBase64:photo||""});
+      await rd();updateHomeStatus();showToast("퇴근 기록 완료!");
+    }catch(e){showToast(e.message,"err");}
+    setLd(false);
+  });
+}
+
+// ═══════════════════════════════════════════
+// 근태기록
+// ═══════════════════════════════════════════
+function renderAttendance(){
+  var m=document.getElementById("att-month").value,l=document.getElementById("att-list");
+  var r=ATT.filter(function(x){return x.userId===CU.id&&x.date&&x.date.indexOf(m)===0;}).sort(function(a,b){return b.date.localeCompare(a.date);});
+  if(!r.length){l.innerHTML='<div style="color:#64748b;text-align:center;padding:48px;font-size:13px">해당 월 기록이 없습니다.</div>';return;}
+  l.innerHTML=r.map(function(x){
+    var photoHtml=x.photoUrl&&x.photoUrl!==""?'<a href="'+x.photoUrl+'" target="_blank" style="color:#60a5fa;font-size:11px">📷 사진</a>':"";
+    return'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-weight:600;font-size:13px">'+fd(x.date)+'</div><div style="color:#94a3b8;font-size:11px;margin-top:3px">출근: '+ft(x.clockIn)+' | 퇴근: '+ft(x.clockOut)+' '+photoHtml+'</div></div>'+sb(x.isOT==="true"?"OT":(x.status||"-"))+'</div></div>';
+  }).join("");
+}
+
+// ═══════════════════════════════════════════
+// 휴가
+// ═══════════════════════════════════════════
+function toggleLeaveForm(){var f=document.getElementById("leave-form");f.style.display=f.style.display==="none"?"block":"none";}
+async function submitLeave(){
+  var type=document.getElementById("leave-type").value,s=document.getElementById("leave-start").value,e2=document.getElementById("leave-end").value||s,r=document.getElementById("leave-reason").value.trim();
+  if(!s||!r){showToast("날짜와 사유를 입력하세요.","err");return;}
+  setLd(true);
+  try{await ap("submitLeave",{id:Date.now(),userId:CU.id,userName:CU.name,type:type,startDate:s,endDate:e2,reason:r});await rd();renderLeaves();toggleLeaveForm();showToast("휴가 신청 접수!");}
+  catch(e){showToast(e.message,"err");}setLd(false);
+}
+function renderLeaves(){
+  var r=LEAVES.filter(function(x){return x.userId===CU.id;}).sort(function(a,b){return(b.createdAt||"").localeCompare(a.createdAt||"");});
+  var l=document.getElementById("leave-list");
+  if(!r.length){l.innerHTML='<div style="color:#64748b;text-align:center;padding:48px;font-size:13px">휴가 신청 내역이 없습니다.</div>';return;}
+  l.innerHTML=r.map(function(x){return'<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div style="font-weight:600;font-size:13px">'+x.type+'</div><div style="color:#94a3b8;font-size:11px;margin-top:2px">'+fd(x.startDate)+' ~ '+fd(x.endDate)+'</div><div style="color:#64748b;font-size:11px;margin-top:3px">'+(x.reason||"")+'</div></div>'+sb(x.status)+'</div></div>';}).join("");
+}
+
+// ═══════════════════════════════════════════
+// 수정요청
+// ═══════════════════════════════════════════
+function toggleCorrForm(){var f=document.getElementById("corr-form");f.style.display=f.style.display==="none"?"block":"none";}
+async function submitCorr(){
+  var d=document.getElementById("corr-date").value,i2=document.getElementById("corr-in").value,o=document.getElementById("corr-out").value,r=document.getElementById("corr-reason").value.trim();
+  if(!d||!r){showToast("날짜와 사유를 입력하세요.","err");return;}
+  setLd(true);
+  try{await ap("submitCorrection",{id:Date.now(),userId:CU.id,userName:CU.name,date:d,correctedIn:i2,correctedOut:o,reason:r});await rd();renderCorrections();toggleCorrForm();showToast("수정 요청 접수!");}
+  catch(e){showToast(e.message,"err");}setLd(false);
+}
+function renderCorrections(){
+  var r=CORRS.filter(function(x){return x.userId===CU.id;}).sort(function(a,b){return(b.createdAt||"").localeCompare(a.createdAt||"");});
+  var l=document.getElementById("corr-list");
+  if(!r.length){l.innerHTML='<div style="color:#64748b;text-align:center;padding:48px;font-size:13px">수정 요청 내역이 없습니다.</div>';return;}
+  l.innerHTML=r.map(function(x){return'<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div style="font-weight:600;font-size:13px">'+fd(x.date)+'</div><div style="color:#94a3b8;font-size:11px;margin-top:2px">출근: '+ft(x.correctedIn)+' | 퇴근: '+ft(x.correctedOut)+'</div><div style="color:#64748b;font-size:11px;margin-top:3px">'+(x.reason||"")+'</div></div>'+sb(x.status)+'</div></div>';}).join("");
+}
+
+// ═══════════════════════════════════════════
+// 출근명단
+// ═══════════════════════════════════════════
+function renderRoster(){
+  var t=td();
+  var r=ATT.filter(function(x){return x.date===t&&x.clockIn&&x.clockIn!=="";}).map(function(x){
+    var u=null;for(var i=0;i<USERS.length;i++){if(USERS[i].id===x.userId){u=USERS[i];break;}}
+    return Object.assign({},x,{name:(u&&u.name)||x.userId,role:(u&&u.role)||"",photoUrl:(u&&u.photoUrl)||""});
+  });
+  document.getElementById("roster-date").innerHTML=new Date().toLocaleDateString("ko-KR",{weekday:"long",year:"numeric",month:"long",day:"numeric"})+'&nbsp;·&nbsp;<span style="color:#60a5fa;font-weight:700">'+r.length+'명</span> 출근';
+  var l=document.getElementById("roster-list");
+  if(!r.length){l.innerHTML='<div style="color:#64748b;text-align:center;padding:48px;font-size:13px">오늘 출근한 직원이 없습니다.</div>';return;}
+  l.innerHTML=r.map(function(x){
+    var avatar=x.photoUrl&&x.photoUrl!==""
+      ?'<img src="'+x.photoUrl+'" style="width:40px;height:40px;border-radius:50%;object-fit:cover">'
+      :'<div style="width:40px;height:40px;border-radius:50%;background:#1d4ed8;display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;font-weight:700">'+((x.name||"?")[0])+'</div>';
+    return'<div class="card" style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;align-items:center;gap:12px">'+avatar+'<div><div style="font-weight:600;font-size:13px">'+x.name+'</div><div style="color:#94a3b8;font-size:11px">'+x.role+(x.isOT==="true"?" · OT":"")+'</div></div></div><div style="text-align:right"><div style="color:#60a5fa;font-size:12px">출근 '+ft(x.clockIn)+'</div>'+(x.clockOut&&x.clockOut!==""?'<div style="color:#34d399;font-size:11px;margin-top:2px">퇴근 '+ft(x.clockOut)+'</div>':"")+'</div></div>';
+  }).join("");
+}
+
+// ═══════════════════════════════════════════
+// 관리자
+// ═══════════════════════════════════════════
+function switchAdminTab(n){
+  CAT=n;
+  ["requests","employees","locations","allattend"].forEach(function(t){
+    var el=document.getElementById("adm-"+t);if(el)el.style.display=t===n?"block":"none";
+    var bn={"requests":"req","employees":"emp","locations":"loc","allattend":"all"}[t];
+    var b=document.getElementById("adm-btn-"+bn);
+    if(b)b.style.background=t===n?"#1d4ed8":"#1e2d45";
+  });
+  if(n==="allattend")renderAllAttend();
+  if(n==="locations")renderLocations();
+}
+
+function renderAdmin(){
+  var pL=LEAVES.filter(function(x){return x.status==="대기";}),pC=CORRS.filter(function(x){return x.status==="대기";});
+  var cnt=pL.length+pC.length;
+  document.getElementById("pending-badge").textContent="("+cnt+")";
+  var nb=document.getElementById("nav-badge");nb.textContent=cnt;nb.style.display=cnt>0?"flex":"none";
+
+  document.getElementById("adm-requests").innerHTML=
+    '<div style="color:#60a5fa;font-size:12px;font-weight:700;margin-bottom:10px">휴가 신청 대기</div>'+
+    (pL.length===0?'<div style="color:#64748b;font-size:12px;margin-bottom:16px">없음</div>':
+      pL.map(function(x){return'<div class="card"><div style="font-weight:600;font-size:13px;margin-bottom:2px">'+x.userName+' · '+x.type+'</div><div style="color:#94a3b8;font-size:11px">'+fd(x.startDate)+' ~ '+fd(x.endDate)+'</div><div style="color:#64748b;font-size:11px;margin:4px 0 10px">'+(x.reason||"")+'</div><div style="display:flex;gap:8px"><button class="btn" style="background:#065f46;padding:7px 14px;font-size:12px" onclick="appL(\''+x.id+'\',true)">✓ 승인</button><button class="btn" style="background:#7f1d1d;padding:7px 14px;font-size:12px" onclick="appL(\''+x.id+'\',false)">✗ 반려</button></div></div>';}).join(""))+
+    '<div style="color:#60a5fa;font-size:12px;font-weight:700;margin-bottom:10px;margin-top:14px">수정 요청 대기</div>'+
+    (pC.length===0?'<div style="color:#64748b;font-size:12px">없음</div>':
+      pC.map(function(x){return'<div class="card"><div style="font-weight:600;font-size:13px;margin-bottom:2px">'+x.userName+' · '+fd(x.date)+'</div><div style="color:#94a3b8;font-size:11px">출근: '+ft(x.correctedIn)+' | 퇴근: '+ft(x.correctedOut)+'</div><div style="color:#64748b;font-size:11px;margin:4px 0 10px">'+(x.reason||"")+'</div><div style="display:flex;gap:8px"><button class="btn" style="background:#065f46;padding:7px 14px;font-size:12px" onclick="appC(\''+x.id+'\',true,\''+x.userId+'\',\''+x.date+'\',\''+x.correctedIn+'\',\''+x.correctedOut+'\')">✓ 승인</button><button class="btn" style="background:#7f1d1d;padding:7px 14px;font-size:12px" onclick="appC(\''+x.id+'\',false,\''+x.userId+'\',\''+x.date+'\',\'\',\'\')">✗ 반려</button></div></div>';}).join(""));
+
+  // 직원관리 - 프로필 사진 포함
+  document.getElementById("adm-employees").innerHTML=USERS.map(function(u){
+    var avatar=u.photoUrl&&u.photoUrl!==""
+      ?'<img src="'+u.photoUrl+'" style="width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid #2d4a6e">'
+      :'<div style="width:36px;height:36px;border-radius:50%;background:#1d4ed8;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700">'+((u.name||"?")[0])+'</div>';
+    return'<div class="card" id="ec-'+u.id+'"><div style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;align-items:center;gap:10px">'+avatar+'<div><div style="font-weight:600;font-size:13px">'+u.name+' <span style="color:#64748b;font-size:11px">('+u.id+')</span></div><div style="color:#94a3b8;font-size:11px;margin-top:2px">'+u.role+((u.isAdmin===true||u.isAdmin==="true")?" · 관리자":"")+'</div><div style="color:#64748b;font-size:10px;margin-top:1px">근무: '+(u.workStart||DS)+' ~ '+(u.workEnd||DE)+'</div></div></div><button class="btn" style="background:#374151;padding:8px 12px;font-size:12px" onclick="startEU(\''+u.id+'\')">편집</button></div></div>';
+  }).join("");
+
+  switchAdminTab(CAT);
+}
+
+// 근무 장소
+function renderLocations(){
+  var l=document.getElementById("adm-locations");
+  l.innerHTML='<h3 style="color:#60a5fa;font-size:13px;font-weight:700;margin-bottom:10px">📍 근무 장소 관리</h3>'+
+    '<div class="card">'+
+    '<div style="margin-bottom:10px"><label class="lbl">장소 이름</label><input id="loc-name" class="inp" placeholder="예: 본사 사무실"></div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">'+
+    '<div><label class="lbl">위도</label><input id="loc-lat" class="inp" placeholder="예: 21.0285"></div>'+
+    '<div><label class="lbl">경도</label><input id="loc-lng" class="inp" placeholder="예: 105.8542"></div></div>'+
+    '<div style="margin-bottom:12px"><label class="lbl">허용 반경 (미터)</label><input id="loc-radius" class="inp" type="number" value="100"></div>'+
+    '<div style="display:flex;gap:8px">'+
+    '<button class="btn" style="background:#374151;flex:1;font-size:12px" onclick="useCurrentLoc()">📡 현재위치</button>'+
+    '<button class="btn" style="background:#1d4ed8;flex:1;font-size:12px" onclick="addLoc()">+ 추가</button>'+
+    '</div></div>'+
+    '<div id="loc-list"></div>';
+  renderLocList();
+}
+function renderLocList(){
+  var l=document.getElementById("loc-list");if(!l)return;
+  if(!LOCS.length){l.innerHTML='<div style="color:#64748b;font-size:13px;text-align:center;padding:24px">등록된 근무 장소 없음<br><span style="font-size:11px;color:#475569">장소 등록 시 해당 장소에서만 출퇴근 가능</span></div>';return;}
+  l.innerHTML=LOCS.map(function(x){return'<div class="card" style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-weight:600;font-size:13px">📍 '+x.name+'</div><div style="color:#94a3b8;font-size:11px;margin-top:2px">위도: '+x.lat+' | 경도: '+x.lng+'</div><div style="color:#64748b;font-size:11px">반경: '+x.radius+'m</div></div><button class="btn" style="background:#7f1d1d;padding:7px 12px;font-size:12px" onclick="delLoc(\''+x.id+'\')">삭제</button></div>';}).join("");
+}
+async function useCurrentLoc(){
+  setLd(true);
+  try{var p=await getCurrentLocation();document.getElementById("loc-lat").value=p.lat.toFixed(6);document.getElementById("loc-lng").value=p.lng.toFixed(6);showToast("현재 위치 입력됨!");}
+  catch(e){showToast(e.message,"err");}setLd(false);
+}
+async function addLoc(){
+  var name=document.getElementById("loc-name").value.trim(),lat=document.getElementById("loc-lat").value.trim(),lng=document.getElementById("loc-lng").value.trim(),radius=document.getElementById("loc-radius").value||100;
+  if(!name||!lat||!lng){showToast("장소 이름과 위치를 입력하세요.","err");return;}
+  setLd(true);
+  try{await ap("addLocation",{name:name,lat:lat,lng:lng,radius:radius});await rd();renderLocList();showToast("장소 추가 완료!");document.getElementById("loc-name").value="";}
+  catch(e){showToast(e.message,"err");}setLd(false);
+}
+async function delLoc(id){
+  if(!confirm("이 장소를 삭제하시겠습니까?"))return;
+  setLd(true);
+  try{await ap("deleteLocation",{id:id});await rd();renderLocList();showToast("삭제 완료!");}
+  catch(e){showToast(e.message,"err");}setLd(false);
+}
+
+function startEU(uid){
+  var u=null;for(var i=0;i<USERS.length;i++){if(USERS[i].id===uid){u=USERS[i];break;}}if(!u)return;
+  var ia=u.isAdmin===true||u.isAdmin==="true";
+  document.getElementById("ec-"+uid).innerHTML='<div style="font-weight:600;font-size:13px;margin-bottom:12px">'+u.name+' ('+u.id+')</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px"><div><label class="lbl">직책</label><input id="eu-role" class="inp" value="'+(u.role||"")+'"></div><div><label class="lbl">권한</label><select id="eu-admin" class="inp"><option value="N" '+(ia?"":"selected")+'>일반</option><option value="Y" '+(ia?"selected":"")+'>관리자</option></select></div><div><label class="lbl">출근시간</label><input id="eu-s" type="time" class="inp" value="'+(u.workStart||DS)+'"></div><div><label class="lbl">퇴근시간</label><input id="eu-e" type="time" class="inp" value="'+(u.workEnd||DE)+'"></div></div><div style="display:flex;gap:8px"><button class="btn" style="background:#374151;padding:8px 14px;font-size:12px" onclick="renderAdmin()">취소</button><button class="btn" style="background:#1d4ed8;padding:8px 14px;font-size:12px" onclick="saveEU(\''+uid+'\')">저장</button></div>';
+}
+async function saveEU(uid){
+  setLd(true);
+  try{await ap("updateUser",{id:uid,role:document.getElementById("eu-role").value.trim(),isAdmin:document.getElementById("eu-admin").value==="Y",workStart:document.getElementById("eu-s").value,workEnd:document.getElementById("eu-e").value});await rd();renderAdmin();showToast("수정 완료!");}
+  catch(e){showToast(e.message,"err");}setLd(false);
+}
+async function appL(id,ok){setLd(true);try{await ap("approveLeave",{id:id,approved:ok});await rd();renderAdmin();showToast(ok?"승인!":"반려!");}catch(e){showToast(e.message,"err");}setLd(false);}
+async function appC(id,ok,uid,date,ci,co){setLd(true);try{await ap("approveCorrection",{id:id,approved:ok,userId:uid,date:date,correctedIn:ci,correctedOut:co});await rd();renderAdmin();showToast(ok?"승인!":"반려!");}catch(e){showToast(e.message,"err");}setLd(false);}
+
+function renderAllAttend(){
+  var m=document.getElementById("adm-month").value;
+  var r=ATT.filter(function(x){return x.date&&x.date.indexOf(m)===0;}).map(function(x){
+    var u=null;for(var i=0;i<USERS.length;i++){if(USERS[i].id===x.userId){u=USERS[i];break;}}
+    return Object.assign({},x,{name:(u&&u.name)||x.userId,role:(u&&u.role)||""});
+  }).sort(function(a,b){return b.date.localeCompare(a.date);});
+  var l=document.getElementById("adm-att-list");
+  if(!r.length){l.innerHTML='<div style="color:#64748b;text-align:center;padding:32px;font-size:13px">기록 없음</div>';return;}
+  l.innerHTML=r.map(function(x){
+    var photoHtml=x.photoUrl&&x.photoUrl!==""?'<a href="'+x.photoUrl+'" target="_blank" style="color:#60a5fa;font-size:10px;margin-left:6px">📷</a>':"";
+    return'<div class="card" style="padding:12px;margin-bottom:6px"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:13px;font-weight:600">'+x.name+' <span style="color:#94a3b8;font-size:11px">· '+x.role+'</span>'+photoHtml+'</div><div style="color:#94a3b8;font-size:11px;margin-top:2px">'+fd(x.date)+' | 출: '+ft(x.clockIn)+' | 퇴: '+ft(x.clockOut)+'</div></div>'+sb(x.isOT==="true"?"OT":(x.status||"-"))+'</div></div>';
+  }).join("");
+}
+
+window.onload=function(){if(AU){document.getElementById("api-url-input").value=AU;showScreen("login");}else showScreen("setup");};
+</script>
+</body>
+</html>
